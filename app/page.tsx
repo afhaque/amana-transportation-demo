@@ -1,103 +1,152 @@
+"use client";
+
+import { useState, useEffect } from 'react';
 import Image from "next/image";
+import dynamic from 'next/dynamic';
+
+// Dynamically import the Map component to ensure it's only rendered on the client side.
+const MapContainer = dynamic(() => import('react-leaflet').then(mod => mod.MapContainer), { ssr: false });
+const TileLayer = dynamic(() => import('react-leaflet').then(mod => mod.TileLayer), { ssr: false });
+const Marker = dynamic(() => import('react-leaflet').then(mod => mod.Marker), { ssr: false });
+const Polyline = dynamic(() => import('react-leaflet').then(mod => mod.Polyline), { ssr: false });
+const Popup = dynamic(() => import('react-leaflet').then(mod => mod.Popup), { ssr: false });
+
+// Leaflet is not SSR-compatible, so we need to import it this way.
+import L from 'leaflet';
+
+// Placeholder data for bus routes and stops.
+// In a real application, this would come from an API.
+const busData = {
+  'Bus 1': {
+    color: '#3498db',
+    currentPosition: [3.140853, 101.693207], // Kuala Lumpur
+    stops: [
+      { id: 1, name: 'KL Sentral', position: [3.1347, 101.6865] },
+      { id: 2, name: 'Masjid Jamek', position: [3.1497, 101.6953] },
+      { id: 3, name: 'Bukit Bintang', position: [3.1466, 101.7111] },
+      { id: 4, name: 'KLCC', position: [3.1578, 101.7121] },
+      { id: 5, name: 'Chow Kit', position: [3.1633, 101.6974] },
+    ],
+  },
+  'Bus 2': {
+    color: '#e74c3c',
+    currentPosition: [2.9213, 101.6558], // Putrajaya
+    stops: [
+      { id: 1, name: 'Putrajaya Sentral', position: [2.9463, 101.6811] },
+      { id: 2, name: 'IOI City Mall', position: [2.9697, 101.7140] },
+      { id: 3, name: 'Cyberjaya', position: [2.9213, 101.6558] },
+    ],
+  },
+  // Add more buses as needed
+};
+
+// Custom bus icon using L.divIcon to have more control over styling
+const createBusIcon = () => {
+  return new L.DivIcon({
+    html: `<div class="w-8 h-8 bg-white rounded-full shadow-lg flex items-center justify-center">
+             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-green-600" viewBox="0 0 20 20" fill="currentColor">
+               <path fill-rule="evenodd" d="M18 8a2 2 0 00-2-2H4a2 2 0 00-2 2v5a2 2 0 002 2h1v1a1 1 0 102 0v-1h8v1a1 1 0 102 0v-1h1a2 2 0 002-2V8zm-6 3H8V8h4v3zm4-5a1 1 0 100-2H6a1 1 0 100 2h10z" clip-rule="evenodd" />
+             </svg>
+           </div>`,
+    className: 'bg-transparent',
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+  });
+};
+
+const stopIcon = new L.Icon({
+    iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+    iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
+    iconSize: [25, 41],
+    iconAnchor: [12, 41],
+    popupAnchor: [1, -34],
+    shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+    shadowSize: [41, 41]
+});
+
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const [isClient, setIsClient] = useState(false);
+  const [activeBus, setActiveBus] = useState('Bus 1');
+  const selectedBus = busData[activeBus];
+  const routeLine = selectedBus.stops.map(stop => stop.position);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  return (
+    <div className="bg-gray-50 min-h-screen">
+      {/* Header Section */}
+      <header className="bg-white shadow-md">
+        <div className="container mx-auto px-6 py-3 flex justify-between items-center">
+          <div className="text-xl font-bold text-gray-800">Amana Logo</div>
+          <button className="text-gray-600 hover:text-gray-800">Menu</button>
         </div>
+      </header>
+
+      <main>
+        {/* Hero Section */}
+        <section className="bg-green-500 text-white text-center py-12">
+          <h1 className="text-4xl font-bold">Amana Transportation</h1>
+          <p className="mt-2 text-lg">Proudly Serving Malaysians since 2019!</p>
+        </section>
+
+        {/* Map Section */}
+        <section className="bg-yellow-100 py-8">
+          <div className="container mx-auto px-6">
+            <h2 className="text-2xl font-bold text-center text-gray-800 mb-6">Active Bus Activity</h2>
+            
+            {/* Bus Selection Buttons */}
+            <div className="flex justify-center flex-wrap gap-3 mb-6">
+              {Object.keys(busData).map(busName => (
+                <button
+                  key={busName}
+                  onClick={() => setActiveBus(busName)}
+                  className={`px-4 py-2 rounded-lg font-semibold transition-all duration-200 ${
+                    activeBus === busName
+                      ? 'bg-green-600 text-white shadow-lg transform -translate-y-1'
+                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                  }`}
+                >
+                  {busName}
+                </button>
+              ))}
+               {/* Placeholder buttons from the image */}
+               <button className="px-4 py-2 rounded-lg font-semibold bg-gray-200 text-gray-700 hover:bg-gray-300">Bus 3</button>
+               <button className="px-4 py-2 rounded-lg font-semibold bg-gray-200 text-gray-700 hover:bg-gray-300">Bus 4</button>
+            </div>
+
+            {/* Map Display */}
+            <div className="h-[60vh] w-full rounded-lg shadow-xl overflow-hidden z-0">
+              {isClient && (
+                <MapContainer center={selectedBus.currentPosition} zoom={12} style={{ height: '100%', width: '100%' }}>
+                  {/* Using a black and white tile layer for the map */}
+                  <TileLayer
+                    url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+                  />
+                  
+                  {/* Draw the bus route line */}
+                  <Polyline positions={routeLine} color={selectedBus.color} weight={5} />
+
+                  {/* Add markers for each bus stop */}
+                  {selectedBus.stops.map(stop => (
+                    <Marker key={stop.id} position={stop.position} icon={stopIcon}>
+                       <Popup>{stop.name}</Popup>
+                    </Marker>
+                  ))}
+
+                  {/* Add a marker for the bus's current position */}
+                  <Marker position={selectedBus.currentPosition} icon={createBusIcon()}>
+                     <Popup>Current Location of {activeBus}</Popup>
+                  </Marker>
+                </MapContainer>
+              )}
+            </div>
+          </div>
+        </section>
       </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
     </div>
   );
 }
